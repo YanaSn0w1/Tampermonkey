@@ -1,0 +1,116 @@
+// ==UserScript==
+// @name         X - Profile New Tab + Visible More Button + Bigger Text
+// @namespace    http://tampermonkey.net/
+// @version      1.3
+// @description  Open other profiles in new tab (except own sidebar Profile) + fix 3-dots + bigger text
+// @author       You
+// @match        https://x.com/*
+// @match        https://twitter.com/*
+// @grant        none
+// @run-at       document-start
+// ==/UserScript==
+
+(function () {
+    'use strict';
+
+    // ---------- CSS fixes ----------
+    const style = document.createElement('style');
+    style.textContent = `
+        /* Make the 3-dots More button clearly visible */
+        button[aria-label="More"],
+        button[data-slot="xds-menu-trigger"] {
+            color: #0f1419 !important;
+            opacity: 1 !important;
+        }
+        button[aria-label="More"] svg,
+        button[data-slot="xds-menu-trigger"] svg {
+            color: #0f1419 !important;
+            fill: currentColor !important;
+            opacity: 1 !important;
+        }
+        button[aria-label="More"]:hover,
+        button[data-slot="xds-menu-trigger"]:hover {
+            color: #1d9bf0 !important;
+            background-color: rgba(15, 20, 25, 0.08) !important;
+        }
+
+        /* Dark mode support */
+        @media (prefers-color-scheme: dark) {
+            button[aria-label="More"],
+            button[data-slot="xds-menu-trigger"] {
+                color: #e7e9ea !important;
+            }
+            button[aria-label="More"] svg,
+            button[data-slot="xds-menu-trigger"] svg {
+                color: #e7e9ea !important;
+            }
+            button[aria-label="More"]:hover,
+            button[data-slot="xds-menu-trigger"]:hover {
+                color: #1d9bf0 !important;
+                background-color: rgba(231, 233, 234, 0.1) !important;
+            }
+        }
+
+        /* Increase overall text size ~10% */
+        html {
+            font-size: 16.5px !important;
+        }
+        .text-body,
+        [class*="text-body"] {
+            font-size: 1.05em !important;
+        }
+        .text-subtext1,
+        .text-subtext2,
+        [class*="text-subtext"] {
+            font-size: 0.95em !important;
+        }
+    `;
+    document.documentElement.appendChild(style);
+
+    // ---------- Profile in new tab (skip own sidebar Profile) ----------
+    function isProfilePath(pathname) {
+        return /^\/[A-Za-z0-9_]{1,15}\/?$/.test(pathname);
+    }
+
+    function getProfileLink(el) {
+        let node = el;
+        while (node && node !== document.documentElement) {
+            if (node.tagName === 'A' && node.href) {
+                try {
+                    const url = new URL(node.href);
+                    if ((url.hostname.includes('x.com') || url.hostname.includes('twitter.com')) &&
+                        isProfilePath(url.pathname)) {
+                        return node;
+                    }
+                } catch (_) {}
+            }
+            node = node.parentElement;
+        }
+        return null;
+    }
+
+    function isSidebarProfile(link) {
+        // Own sidebar Profile button
+        if (link.getAttribute('aria-label') === 'Profile') return true;
+        if (link.closest('[class*="sidebar-item"]')) return true;
+        if (link.closest('nav[aria-label], nav[role="navigation"]')) return true;
+        return false;
+    }
+
+    document.addEventListener('click', function (e) {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
+
+        const profileLink = getProfileLink(e.target);
+        if (!profileLink) return;
+
+        // Let own sidebar Profile button navigate normally
+        if (isSidebarProfile(profileLink)) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+
+        window.open(profileLink.href, '_blank', 'noopener,noreferrer');
+    }, true);
+
+})();
