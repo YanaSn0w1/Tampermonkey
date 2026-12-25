@@ -1,3 +1,10 @@
+
+# [Text Size + New tab + Readable menus](https://github.com/YanaSn0w1/Tampermonkey/blob/main/%F0%9D%95%8F-Twitter/Text%20Size%20+%20New%20tab%20+%20Readable%20menus "Text Size+ New Tab + Readable menus") ⬅️
+# Optional: [PayPal-Donations](https://www.paypal.com/donate/?hosted_button_id=9LWWH273HEVC4 "Donate to YanaHeat") ⬅️
+https://github.com/user-attachments/assets/030babed-aff5-4388-96f6-9063b2e45e4d
+
+
+
 # [X Follow Timer](https://github.com/YanaSn0w1/Tampermonkey/blob/main/%F0%9D%95%8F-Twitter/X%20Follow%20Timer.user.js "X follow Timer") ⬅️
 # Optional: [PayPal-Donations](https://www.paypal.com/donate/?hosted_button_id=9LWWH273HEVC4 "Donate to YanaHeat") ⬅️
 <img width="161" height="129" alt="firefox_wWN9HTAL1s" src="https://github.com/user-attachments/assets/917871c9-443c-4d1d-92ac-ba0aa6c3a8b6" />
