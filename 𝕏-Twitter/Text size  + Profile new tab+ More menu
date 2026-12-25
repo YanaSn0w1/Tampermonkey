@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         X - Profile New Tab + Visible More Button + Bigger Text
+// @name         X - Profile New Tab + Visible More + Draggable Text Size
 // @namespace    http://tampermonkey.net/
-// @version      1.3
-// @description  Open other profiles in new tab (except own sidebar Profile) + fix 3-dots + bigger text
+// @version      1.4
+// @description  Open other profiles in new tab + visible 3-dots + draggable text size slider
 // @author       You
 // @match        https://x.com/*
 // @match        https://twitter.com/*
@@ -13,10 +13,13 @@
 (function () {
     'use strict';
 
-    // ---------- CSS fixes ----------
+    const STORAGE_SIZE = 'x_text_size';
+    const STORAGE_POS = 'x_text_panel_pos';
+
+    // ---------- Base CSS (More button + dynamic text size) ----------
     const style = document.createElement('style');
+    style.id = 'x-custom-styles';
     style.textContent = `
-        /* Make the 3-dots More button clearly visible */
         button[aria-label="More"],
         button[data-slot="xds-menu-trigger"] {
             color: #0f1419 !important;
@@ -26,15 +29,12 @@
         button[data-slot="xds-menu-trigger"] svg {
             color: #0f1419 !important;
             fill: currentColor !important;
-            opacity: 1 !important;
         }
         button[aria-label="More"]:hover,
         button[data-slot="xds-menu-trigger"]:hover {
             color: #1d9bf0 !important;
             background-color: rgba(15, 20, 25, 0.08) !important;
         }
-
-        /* Dark mode support */
         @media (prefers-color-scheme: dark) {
             button[aria-label="More"],
             button[data-slot="xds-menu-trigger"] {
@@ -51,23 +51,13 @@
             }
         }
 
-        /* Increase overall text size ~10% */
         html {
-            font-size: 16.5px !important;
-        }
-        .text-body,
-        [class*="text-body"] {
-            font-size: 1.05em !important;
-        }
-        .text-subtext1,
-        .text-subtext2,
-        [class*="text-subtext"] {
-            font-size: 0.95em !important;
+            font-size: var(--x-user-font-size, 16.5px) !important;
         }
     `;
     document.documentElement.appendChild(style);
 
-    // ---------- Profile in new tab (skip own sidebar Profile) ----------
+    // ---------- Profile in new tab (skip own sidebar) ----------
     function isProfilePath(pathname) {
         return /^\/[A-Za-z0-9_]{1,15}\/?$/.test(pathname);
     }
@@ -90,27 +80,172 @@
     }
 
     function isSidebarProfile(link) {
-        // Own sidebar Profile button
         if (link.getAttribute('aria-label') === 'Profile') return true;
         if (link.closest('[class*="sidebar-item"]')) return true;
-        if (link.closest('nav[aria-label], nav[role="navigation"]')) return true;
+        if (link.closest('nav')) return true;
         return false;
     }
 
     document.addEventListener('click', function (e) {
         if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
-
         const profileLink = getProfileLink(e.target);
         if (!profileLink) return;
-
-        // Let own sidebar Profile button navigate normally
         if (isSidebarProfile(profileLink)) return;
 
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
-
         window.open(profileLink.href, '_blank', 'noopener,noreferrer');
     }, true);
+
+    // ---------- Draggable Text Size UI ----------
+    function createPanel() {
+        if (document.getElementById('x-text-size-panel')) return;
+
+        const panel = document.createElement('div');
+        panel.id = 'x-text-size-panel';
+        panel.style.cssText = `
+            position: fixed;
+            z-index: 999999;
+            background: #ffffffee;
+            color: #0f1419;
+            border: 1px solid #cfd9de;
+            border-radius: 12px;
+            padding: 10px 14px;
+            font-family: system-ui, -apple-system, sans-serif;
+            font-size: 13px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+            user-select: none;
+            cursor: move;
+            min-width: 200px;
+            backdrop-filter: blur(8px);
+        `;
+
+        // Dark mode detection
+        const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches ||
+                       document.documentElement.style.backgroundColor === 'rgb(0, 0, 0)' ||
+                       getComputedStyle(document.body).backgroundColor.includes('0, 0, 0');
+        if (isDark) {
+            panel.style.background = '#16181cee';
+            panel.style.color = '#e7e9ea';
+            panel.style.borderColor = '#2f3336';
+        }
+
+        panel.innerHTML = `
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px; font-weight:600;">
+                Text size
+                <span id="x-size-value" style="margin-left:auto; font-weight:500; opacity:0.8;"></span>
+            </div>
+            <input type="range" id="x-size-slider" min="12" max="24" step="0.5" value="16.5"
+                   style="width:100%; cursor:pointer;">
+            <div style="display:flex; justify-content:space-between; margin-top:4px; font-size:11px; opacity:0.6;">
+                <span>Small</span>
+                <span>Large</span>
+            </div>
+        `;
+
+        document.body.appendChild(panel);
+
+        const slider = panel.querySelector('#x-size-slider');
+        const valueLabel = panel.querySelector('#x-size-value');
+
+        function applySize(size) {
+            document.documentElement.style.setProperty('--x-user-font-size', size + 'px');
+            valueLabel.textContent = size + 'px';
+            localStorage.setItem(STORAGE_SIZE, size);
+        }
+
+        // Load saved size
+        const savedSize = parseFloat(localStorage.getItem(STORAGE_SIZE)) || 16.5;
+        slider.value = savedSize;
+        applySize(savedSize);
+
+        slider.addEventListener('input', () => {
+            applySize(parseFloat(slider.value));
+        });
+
+        // ---------- Dragging ----------
+        let isDragging = false;
+        let offsetX = 0;
+        let offsetY = 0;
+
+        // Load saved position
+        try {
+            const savedPos = JSON.parse(localStorage.getItem(STORAGE_POS) || '{}');
+            if (savedPos.left != null && savedPos.top != null) {
+                panel.style.left = savedPos.left + 'px';
+                panel.style.top = savedPos.top + 'px';
+                panel.style.right = 'auto';
+                panel.style.bottom = 'auto';
+            } else {
+                panel.style.right = '20px';
+                panel.style.bottom = '80px';
+            }
+        } catch {
+            panel.style.right = '20px';
+            panel.style.bottom = '80px';
+        }
+
+        panel.addEventListener('mousedown', (e) => {
+            if (e.target === slider) return; // don't drag when using slider
+            isDragging = true;
+            const rect = panel.getBoundingClientRect();
+            offsetX = e.clientX - rect.left;
+            offsetY = e.clientY - rect.top;
+            panel.style.transition = 'none';
+            e.preventDefault();
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            let x = e.clientX - offsetX;
+            let y = e.clientY - offsetY;
+
+            // Keep on screen
+            x = Math.max(0, Math.min(x, window.innerWidth - panel.offsetWidth));
+            y = Math.max(0, Math.min(y, window.innerHeight - panel.offsetHeight));
+
+            panel.style.left = x + 'px';
+            panel.style.top = y + 'px';
+            panel.style.right = 'auto';
+            panel.style.bottom = 'auto';
+        });
+
+        document.addEventListener('mouseup', () => {
+            if (isDragging) {
+                isDragging = false;
+                panel.style.transition = '';
+                const rect = panel.getBoundingClientRect();
+                localStorage.setItem(STORAGE_POS, JSON.stringify({
+                    left: rect.left,
+                    top: rect.top
+                }));
+            }
+        });
+
+        // Prevent text selection while dragging
+        panel.addEventListener('dragstart', (e) => e.preventDefault());
+    }
+
+    // Create panel once body exists
+    if (document.body) {
+        createPanel();
+    } else {
+        const obs = new MutationObserver(() => {
+            if (document.body) {
+                createPanel();
+                obs.disconnect();
+            }
+        });
+        obs.observe(document.documentElement, { childList: true });
+    }
+
+    // Also recreate if X removes it during navigation (SPA)
+    const bodyObs = new MutationObserver(() => {
+        if (!document.getElementById('x-text-size-panel') && document.body) {
+            createPanel();
+        }
+    });
+    bodyObs.observe(document.documentElement, { childList: true, subtree: true });
 
 })();
