@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name         X - Profile New Tab + Visible More + Draggable Text Size
+// @name         X - Text Size + New tab + Readable menus
 // @namespace    http://tampermonkey.net/
 // @version      1.4
 // @description  Open other profiles in new tab + visible 3-dots + draggable text size slider
