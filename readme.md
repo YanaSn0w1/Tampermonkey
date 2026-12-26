@@ -1,6 +1,6 @@
 
 # [Text Size + New tab + Readable menus](https://github.com/YanaSn0w1/Tampermonkey/blob/main/%F0%9D%95%8F-Twitter/Text%20Size%20+%20New%20tab%20+%20Readable%20menus "Text Size+ New Tab + Readable menus") ⬅️
-https://github.com/user-attachments/assets/030babed-aff5-4388-96f6-9063b2e45e4d
+
 
 
 
