@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         X - Text Size + New tab + Readable menus
+// @name         X - Profile New Tab + Visible More + Draggable Text Size
 // @namespace    http://tampermonkey.net/
-// @version      1.4
-// @description  Open other profiles in new tab + visible 3-dots + draggable text size slider
+// @version      1.5
+// @description  Open other profiles in new tab (except sidebar + search) + visible 3-dots + draggable text size
 // @author       You
 // @match        https://x.com/*
 // @match        https://twitter.com/*
@@ -16,7 +16,7 @@
     const STORAGE_SIZE = 'x_text_size';
     const STORAGE_POS = 'x_text_panel_pos';
 
-    // ---------- Base CSS (More button + dynamic text size) ----------
+    // ---------- Base CSS ----------
     const style = document.createElement('style');
     style.id = 'x-custom-styles';
     style.textContent = `
@@ -50,14 +50,13 @@
                 background-color: rgba(231, 233, 234, 0.1) !important;
             }
         }
-
         html {
             font-size: var(--x-user-font-size, 16.5px) !important;
         }
     `;
     document.documentElement.appendChild(style);
 
-    // ---------- Profile in new tab (skip own sidebar) ----------
+    // ---------- Profile in new tab (with exclusions) ----------
     function isProfilePath(pathname) {
         return /^\/[A-Za-z0-9_]{1,15}\/?$/.test(pathname);
     }
@@ -82,19 +81,41 @@
     function isSidebarProfile(link) {
         if (link.getAttribute('aria-label') === 'Profile') return true;
         if (link.closest('[class*="sidebar-item"]')) return true;
-        if (link.closest('nav')) return true;
+        if (link.closest('nav[aria-label], nav[role="navigation"]')) return true;
+        return false;
+    }
+
+    function isInSearchArea(el) {
+        // Search form itself
+        if (el.closest('form[role="search"], form[aria-label="Search"]')) return true;
+        // Search input / combobox
+        if (el.closest('[data-testid="SearchBox_Search_Input"], [data-slot*="combobox"]')) return true;
+        // Suggestion dropdowns / listboxes
+        if (el.closest('[role="listbox"], [role="grid"], [aria-haspopup="grid"]')) return true;
+        // Common suggestion sections that appear while searching
+        const section = el.closest('section');
+        if (section) {
+            const heading = section.querySelector('h2');
+            if (heading && /you might like|search|trending|live on x/i.test(heading.textContent || '')) {
+                return true;
+            }
+        }
         return false;
     }
 
     document.addEventListener('click', function (e) {
         if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
+
         const profileLink = getProfileLink(e.target);
         if (!profileLink) return;
-        if (isSidebarProfile(profileLink)) return;
+
+        // Skip own sidebar Profile and anything inside search / suggestions
+        if (isSidebarProfile(profileLink) || isInSearchArea(profileLink)) return;
 
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
+
         window.open(profileLink.href, '_blank', 'noopener,noreferrer');
     }, true);
 
@@ -121,10 +142,7 @@
             backdrop-filter: blur(8px);
         `;
 
-        // Dark mode detection
-        const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches ||
-                       document.documentElement.style.backgroundColor === 'rgb(0, 0, 0)' ||
-                       getComputedStyle(document.body).backgroundColor.includes('0, 0, 0');
+        const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
         if (isDark) {
             panel.style.background = '#16181cee';
             panel.style.color = '#e7e9ea';
@@ -155,7 +173,6 @@
             localStorage.setItem(STORAGE_SIZE, size);
         }
 
-        // Load saved size
         const savedSize = parseFloat(localStorage.getItem(STORAGE_SIZE)) || 16.5;
         slider.value = savedSize;
         applySize(savedSize);
@@ -164,12 +181,11 @@
             applySize(parseFloat(slider.value));
         });
 
-        // ---------- Dragging ----------
+        // Dragging
         let isDragging = false;
         let offsetX = 0;
         let offsetY = 0;
 
-        // Load saved position
         try {
             const savedPos = JSON.parse(localStorage.getItem(STORAGE_POS) || '{}');
             if (savedPos.left != null && savedPos.top != null) {
@@ -187,7 +203,7 @@
         }
 
         panel.addEventListener('mousedown', (e) => {
-            if (e.target === slider) return; // don't drag when using slider
+            if (e.target === slider) return;
             isDragging = true;
             const rect = panel.getBoundingClientRect();
             offsetX = e.clientX - rect.left;
@@ -200,11 +216,8 @@
             if (!isDragging) return;
             let x = e.clientX - offsetX;
             let y = e.clientY - offsetY;
-
-            // Keep on screen
             x = Math.max(0, Math.min(x, window.innerWidth - panel.offsetWidth));
             y = Math.max(0, Math.min(y, window.innerHeight - panel.offsetHeight));
-
             panel.style.left = x + 'px';
             panel.style.top = y + 'px';
             panel.style.right = 'auto';
@@ -223,11 +236,9 @@
             }
         });
 
-        // Prevent text selection while dragging
         panel.addEventListener('dragstart', (e) => e.preventDefault());
     }
 
-    // Create panel once body exists
     if (document.body) {
         createPanel();
     } else {
@@ -240,7 +251,6 @@
         obs.observe(document.documentElement, { childList: true });
     }
 
-    // Also recreate if X removes it during navigation (SPA)
     const bodyObs = new MutationObserver(() => {
         if (!document.getElementById('x-text-size-panel') && document.body) {
             createPanel();
