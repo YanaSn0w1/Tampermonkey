@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         X - Profile New Tab + Visible More + Draggable Text Size
+// @name         X - Profile New Tab + Visible More + Draggable Text Size + To Reposts
 // @namespace    http://tampermonkey.net/
-// @version      1.5
-// @description  Open other profiles in new tab (except sidebar + search) + visible 3-dots + draggable text size
+// @version      2.7
+// @description  Open profiles in new tab (except sidebar/search). Visible More button, draggable text size, To Reposts button.
 // @author       You
 // @match        https://x.com/*
 // @match        https://twitter.com/*
@@ -16,54 +16,41 @@
     const STORAGE_SIZE = 'x_text_size';
     const STORAGE_POS = 'x_text_panel_pos';
 
-    // ---------- Base CSS ----------
+    // Visible More button + font size
     const style = document.createElement('style');
-    style.id = 'x-custom-styles';
     style.textContent = `
-        button[aria-label="More"],
-        button[data-slot="xds-menu-trigger"] {
-            color: #0f1419 !important;
-            opacity: 1 !important;
+        button[aria-label="More"], button[data-slot="xds-menu-trigger"] {
+            color: #0f1419 !important; opacity: 1 !important;
         }
-        button[aria-label="More"] svg,
-        button[data-slot="xds-menu-trigger"] svg {
-            color: #0f1419 !important;
-            fill: currentColor !important;
+        button[aria-label="More"] svg, button[data-slot="xds-menu-trigger"] svg {
+            color: #0f1419 !important; fill: currentColor !important;
         }
-        button[aria-label="More"]:hover,
-        button[data-slot="xds-menu-trigger"]:hover {
-            color: #1d9bf0 !important;
-            background-color: rgba(15, 20, 25, 0.08) !important;
+        button[aria-label="More"]:hover, button[data-slot="xds-menu-trigger"]:hover {
+            color: #1d9bf0 !important; background-color: rgba(15, 20, 25, 0.08) !important;
         }
         @media (prefers-color-scheme: dark) {
-            button[aria-label="More"],
-            button[data-slot="xds-menu-trigger"] {
-                color: #e7e9ea !important;
-            }
-            button[aria-label="More"] svg,
-            button[data-slot="xds-menu-trigger"] svg {
-                color: #e7e9ea !important;
-            }
-            button[aria-label="More"]:hover,
-            button[data-slot="xds-menu-trigger"]:hover {
-                color: #1d9bf0 !important;
-                background-color: rgba(231, 233, 234, 0.1) !important;
+            button[aria-label="More"], button[data-slot="xds-menu-trigger"] { color: #e7e9ea !important; }
+            button[aria-label="More"] svg, button[data-slot="xds-menu-trigger"] svg { color: #e7e9ea !important; }
+            button[aria-label="More"]:hover, button[data-slot="xds-menu-trigger"]:hover {
+                color: #1d9bf0 !important; background-color: rgba(231, 233, 234, 0.1) !important;
             }
         }
-        html {
-            font-size: var(--x-user-font-size, 16.5px) !important;
+        [data-testid="tweetText"], [data-testid="User-Name"] *, [data-testid="tweet"] [lang],
+        .css-146c3p1, .r-1ttztb7, .r-bcqeeo, article [dir="auto"], article [dir="ltr"] {
+            font-size: var(--x-user-font-size, 15px) !important;
         }
+        nav[aria-label], [data-testid="sidebarColumn"], header[role="banner"] { font-size: 15px !important; }
+        nav[aria-label] *, [data-testid="sidebarColumn"] * { font-size: 15px !important; }
     `;
     document.documentElement.appendChild(style);
 
-    // ---------- Profile in new tab (with exclusions) ----------
     function isProfilePath(pathname) {
         return /^\/[A-Za-z0-9_]{1,15}\/?$/.test(pathname);
     }
 
     function getProfileLink(el) {
         let node = el;
-        while (node && node !== document.documentElement) {
+        while (node && node.nodeType === 1) {
             if (node.tagName === 'A' && node.href) {
                 try {
                     const url = new URL(node.href);
@@ -79,71 +66,81 @@
     }
 
     function isSidebarProfile(link) {
-        if (link.getAttribute('aria-label') === 'Profile') return true;
-        if (link.closest('[class*="sidebar-item"]')) return true;
-        if (link.closest('nav[aria-label], nav[role="navigation"]')) return true;
-        return false;
+        return link.getAttribute('aria-label') === 'Profile' ||
+               !!link.closest('[class*="sidebar-item"]') ||
+               !!link.closest('nav[aria-label], nav[role="navigation"]');
     }
 
     function isInSearchArea(el) {
-        // Search form itself
         if (el.closest('form[role="search"], form[aria-label="Search"]')) return true;
-        // Search input / combobox
         if (el.closest('[data-testid="SearchBox_Search_Input"], [data-slot*="combobox"]')) return true;
-        // Suggestion dropdowns / listboxes
-        if (el.closest('[role="listbox"], [role="grid"], [aria-haspopup="grid"]')) return true;
-        // Common suggestion sections that appear while searching
+        if (el.closest('[role="listbox"], [role="grid"]')) return true;
         const section = el.closest('section');
         if (section) {
-            const heading = section.querySelector('h2');
-            if (heading && /you might like|search|trending|live on x/i.test(heading.textContent || '')) {
-                return true;
-            }
+            const h = section.querySelector('h2');
+            if (h && /you might like|search|trending|live on x/i.test(h.textContent || '')) return true;
         }
         return false;
     }
 
     document.addEventListener('click', function (e) {
-        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
 
         const profileLink = getProfileLink(e.target);
         if (!profileLink) return;
-
-        // Skip own sidebar Profile and anything inside search / suggestions
         if (isSidebarProfile(profileLink) || isInSearchArea(profileLink)) return;
 
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
-
         window.open(profileLink.href, '_blank', 'noopener,noreferrer');
     }, true);
 
-    // ---------- Draggable Text Size UI ----------
+    // ---------- To Reposts + Panel ----------
+    function isOnProfilePage() {
+        const path = location.pathname;
+        return /^\/[A-Za-z0-9_]{1,15}\/?$/.test(path) ||
+               /^\/[A-Za-z0-9_]{1,15}\/(reposts|with_replies|media|likes|following|followers|highlights|articles)?\/?$/.test(path);
+    }
+
+    function getCurrentProfileUsername() {
+        const m = location.pathname.match(/^\/([A-Za-z0-9_]{1,15})/);
+        return m ? m[1] : null;
+    }
+
+    function clickRepostsTab() {
+        const candidates = [...document.querySelectorAll('a[href$="/reposts"], a[role="tab"], div[role="tab"], [role="tab"]')];
+        for (const el of candidates) {
+            const text = (el.textContent || '').trim().toLowerCase();
+            const href = el.getAttribute('href') || '';
+            if (text === 'reposts' || href.endsWith('/reposts')) {
+                el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+                return true;
+            }
+        }
+        const username = getCurrentProfileUsername();
+        if (username) {
+            history.pushState({}, '', `/${username}/reposts`);
+            window.dispatchEvent(new PopStateEvent('popstate'));
+            return true;
+        }
+        return false;
+    }
+
     function createPanel() {
         if (document.getElementById('x-text-size-panel')) return;
 
         const panel = document.createElement('div');
         panel.id = 'x-text-size-panel';
         panel.style.cssText = `
-            position: fixed;
-            z-index: 999999;
-            background: #ffffffee;
-            color: #0f1419;
-            border: 1px solid #cfd9de;
-            border-radius: 12px;
-            padding: 10px 14px;
-            font-family: system-ui, -apple-system, sans-serif;
-            font-size: 13px;
-            box-shadow: 0 4px 16px rgba(0,0,0,0.15);
-            user-select: none;
-            cursor: move;
-            min-width: 200px;
-            backdrop-filter: blur(8px);
+            position: fixed; z-index: 999999; background: #ffffffee; color: #0f1419;
+            border: 1px solid #cfd9de; border-radius: 12px; padding: 10px 14px;
+            font-family: system-ui, -apple-system, sans-serif; font-size: 13px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.15); user-select: none; cursor: move;
+            min-width: 200px; backdrop-filter: blur(8px);
         `;
 
-        const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-        if (isDark) {
+        if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
             panel.style.background = '#16181cee';
             panel.style.color = '#e7e9ea';
             panel.style.borderColor = '#2f3336';
@@ -154,18 +151,18 @@
                 Text size
                 <span id="x-size-value" style="margin-left:auto; font-weight:500; opacity:0.8;"></span>
             </div>
-            <input type="range" id="x-size-slider" min="12" max="24" step="0.5" value="16.5"
-                   style="width:100%; cursor:pointer;">
+            <input type="range" id="x-size-slider" min="12" max="24" step="0.5" value="15" style="width:100%; cursor:pointer;">
             <div style="display:flex; justify-content:space-between; margin-top:4px; font-size:11px; opacity:0.6;">
-                <span>Small</span>
-                <span>Large</span>
+                <span>Small</span><span>Large</span>
             </div>
+            <button id="x-to-reposts" style="display:none; margin-top:10px; width:100%; padding:6px 0; border:none; border-radius:9999px; background:#1d9bf0; color:white; font-weight:600; cursor:pointer; font-size:13px;">To Reposts</button>
         `;
 
         document.body.appendChild(panel);
 
         const slider = panel.querySelector('#x-size-slider');
         const valueLabel = panel.querySelector('#x-size-value');
+        const toRepostsBtn = panel.querySelector('#x-to-reposts');
 
         function applySize(size) {
             document.documentElement.style.setProperty('--x-user-font-size', size + 'px');
@@ -173,26 +170,30 @@
             localStorage.setItem(STORAGE_SIZE, size);
         }
 
-        const savedSize = parseFloat(localStorage.getItem(STORAGE_SIZE)) || 16.5;
+        const savedSize = parseFloat(localStorage.getItem(STORAGE_SIZE)) || 15;
         slider.value = savedSize;
         applySize(savedSize);
+        slider.addEventListener('input', () => applySize(parseFloat(slider.value)));
 
-        slider.addEventListener('input', () => {
-            applySize(parseFloat(slider.value));
+        toRepostsBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            clickRepostsTab();
         });
 
-        // Dragging
-        let isDragging = false;
-        let offsetX = 0;
-        let offsetY = 0;
+        function updateRepostsButton() {
+            toRepostsBtn.style.display = isOnProfilePage() ? 'block' : 'none';
+        }
+        updateRepostsButton();
+        window.addEventListener('popstate', updateRepostsButton);
+        new MutationObserver(updateRepostsButton).observe(document.documentElement, { childList: true, subtree: true });
 
+        let isDragging = false, offsetX = 0, offsetY = 0;
         try {
             const savedPos = JSON.parse(localStorage.getItem(STORAGE_POS) || '{}');
-            if (savedPos.left != null && savedPos.top != null) {
+            if (savedPos.left != null) {
                 panel.style.left = savedPos.left + 'px';
                 panel.style.top = savedPos.top + 'px';
-                panel.style.right = 'auto';
-                panel.style.bottom = 'auto';
+                panel.style.right = panel.style.bottom = 'auto';
             } else {
                 panel.style.right = '20px';
                 panel.style.bottom = '80px';
@@ -203,7 +204,7 @@
         }
 
         panel.addEventListener('mousedown', (e) => {
-            if (e.target === slider) return;
+            if (e.target === slider || e.target === toRepostsBtn) return;
             isDragging = true;
             const rect = panel.getBoundingClientRect();
             offsetX = e.clientX - rect.left;
@@ -214,14 +215,11 @@
 
         document.addEventListener('mousemove', (e) => {
             if (!isDragging) return;
-            let x = e.clientX - offsetX;
-            let y = e.clientY - offsetY;
-            x = Math.max(0, Math.min(x, window.innerWidth - panel.offsetWidth));
-            y = Math.max(0, Math.min(y, window.innerHeight - panel.offsetHeight));
+            let x = Math.max(0, Math.min(e.clientX - offsetX, window.innerWidth - panel.offsetWidth));
+            let y = Math.max(0, Math.min(e.clientY - offsetY, window.innerHeight - panel.offsetHeight));
             panel.style.left = x + 'px';
             panel.style.top = y + 'px';
-            panel.style.right = 'auto';
-            panel.style.bottom = 'auto';
+            panel.style.right = panel.style.bottom = 'auto';
         });
 
         document.addEventListener('mouseup', () => {
@@ -229,33 +227,18 @@
                 isDragging = false;
                 panel.style.transition = '';
                 const rect = panel.getBoundingClientRect();
-                localStorage.setItem(STORAGE_POS, JSON.stringify({
-                    left: rect.left,
-                    top: rect.top
-                }));
+                localStorage.setItem(STORAGE_POS, JSON.stringify({ left: rect.left, top: rect.top }));
             }
         });
 
-        panel.addEventListener('dragstart', (e) => e.preventDefault());
+        panel.addEventListener('dragstart', e => e.preventDefault());
     }
 
-    if (document.body) {
-        createPanel();
-    } else {
-        const obs = new MutationObserver(() => {
-            if (document.body) {
-                createPanel();
-                obs.disconnect();
-            }
-        });
-        obs.observe(document.documentElement, { childList: true });
-    }
+    if (document.body) createPanel();
+    else new MutationObserver(() => { if (document.body) createPanel(); }).observe(document.documentElement, { childList: true });
 
-    const bodyObs = new MutationObserver(() => {
-        if (!document.getElementById('x-text-size-panel') && document.body) {
-            createPanel();
-        }
-    });
-    bodyObs.observe(document.documentElement, { childList: true, subtree: true });
+    new MutationObserver(() => {
+        if (!document.getElementById('x-text-size-panel') && document.body) createPanel();
+    }).observe(document.documentElement, { childList: true, subtree: true });
 
 })();
