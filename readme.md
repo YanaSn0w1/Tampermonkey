@@ -1,7 +1,6 @@
 
 # [Text Size + New tab + Readable menus](https://github.com/YanaSn0w1/Tampermonkey/blob/main/%F0%9D%95%8F-Twitter/Text%20Size%20+%20New%20tab%20+%20Readable%20menus "Text Size+ New Tab + Readable menus") ⬅️
-<img width="211" height="91" alt="chrome_nbktU5fRbr" src="https://github.com/user-attachments/assets/38060a1b-08e1-43c8-804a-8a4342211186" />
-
+<img width="243" height="129" alt="chrome_BqgF5d2siK" src="https://github.com/user-attachments/assets/824f635b-c66d-4b9c-b15d-332abea2feb5" />
 
 # [X Follow Timer](https://github.com/YanaSn0w1/Tampermonkey/blob/main/%F0%9D%95%8F-Twitter/X%20Follow%20Timer.user.js "X follow Timer") ⬅️
 <img width="161" height="129" alt="firefox_wWN9HTAL1s" src="https://github.com/user-attachments/assets/917871c9-443c-4d1d-92ac-ba0aa6c3a8b6" />
